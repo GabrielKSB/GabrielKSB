@@ -1,5 +1,6 @@
 name: Update profile art
 
+# Checks daily, but only commits when the contribution data actually changed.
 "on":
   schedule:
     - cron: "17 6 * * *"   # ~03:17 in Brasília, daily
@@ -20,9 +21,19 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r scripts/requirements.txt
-      - run: python scripts/fetch_contributions.py
-      - run: python scripts/render_heatmap_svg.py
-      - uses: stefanzweifel/git-auto-commit-action@v5
+      - id: fetch
+        run: python scripts/fetch_contributions.py
+        env:
+          # A push (e.g. editing the scripts) always redraws the graph.
+          FORCE: ${{ github.event_name == 'schedule' && '0' || '1' }}
+      - if: steps.fetch.outputs.changed == 'true'
+        run: python scripts/render_heatmap_svg.py
+      - if: steps.fetch.outputs.changed == 'true'
+        uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "chore: refresh contribution graph [skip ci]"
           file_pattern: "data/contributions.json contrib-heatmap.svg"
+          # Bot commits don't count as your contributions, so the graph can't feed itself.
+          commit_user_name: github-actions[bot]
+          commit_user_email: 41898283+github-actions[bot]@users.noreply.github.com
+          commit_author: github-actions[bot] <41898283+github-actions[bot]@users.noreply.github.com>

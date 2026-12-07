@@ -53,10 +53,32 @@ def streaks(days):
     return current, longest
 
 
+def unchanged(days, out):
+    """True when no day gained or lost contributions since the last run (the window sliding doesn't count)."""
+    try:
+        with open(out, encoding="utf-8") as f:
+            old = {d["date"]: d["count"] for d in json.load(f)["days"]}
+    except (OSError, ValueError, KeyError):
+        return False
+    return all(d["count"] == old.get(d["date"], 0) for d in days)
+
+
+def report(changed):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"changed={'true' if changed else 'false'}\n")
+
+
 def main(user=USERNAME, out="data/contributions.json"):
     days = fetch(user)
     if not days:
         sys.exit("no contribution cells found; GitHub markup may have changed")
+    if os.environ.get("FORCE") != "1" and unchanged(days, out):
+        report(False)
+        print("no new contributions; leaving the graph as is")
+        return
+    report(True)
     current, longest = streaks(days)
     best = max(days, key=lambda d: d["count"])
     monthly = OrderedDict()
